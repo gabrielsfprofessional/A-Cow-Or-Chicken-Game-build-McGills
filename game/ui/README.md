@@ -115,9 +115,15 @@ The HUD (`hud.tscn`, built by the `Overlay` autoload) also shows the match, from
   changed in the Inspector: `sounds` maps the ability's file name in `game/heroes/data`
   (without `.tres`, for example `blink`) to a file in `audio/ability`. Volume, pitch
   spread, voices and the silent distance are in the same file.
+- The files are not all as loud, so `sound_volume_db` gives a sound extra dB on top of
+  `volume_db` (#125: set by ear on the arena). In all, one sound plays at -24 to +6 dB.
+  Sounds above 0 dB are safe because the Master bus ends in a limiter (audio/README.md).
+- `AbilitySoundSet.validate()` lists what is wrong with the file. If the file does not
+  load, the game warns once and plays no ability sounds instead of failing.
 - The voice rules are HitFeedback's: a fixed pool (`max_voices`), quieter with distance
   from the middle of your screen (`silent_beyond_screens`), one more sound than voices is
   dropped, and a headless run picks a voice the same way but never starts a sound.
 - Weapon shots have no sound yet: other players' shots have no Events signal (ask Gabe).
 - Test: `game/ui/tools/test_ability_sounds.gd` (smoke runs it; by hand, point `APPDATA` at
-  a temp folder). It fails when a hero on the roster has no ability sound.
+  a temp folder). It fails when a hero on the roster has no ability sound, when the file
+  fails `validate()`, or when a sound does not play at its own volume.

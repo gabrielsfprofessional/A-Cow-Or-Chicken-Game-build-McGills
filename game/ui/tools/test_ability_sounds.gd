@@ -1,7 +1,10 @@
 extends SceneTree
 ## Tests for card T32 (ability sounds): every hero on the roster has a sound for its
 ## ability, a use asks for that hero's sound, a headless run starts no sound, and the
-## distance and voice limits hold.
+## distance and voice limits hold. From #125: ability_sounds.tres passes validate() and
+## validate() catches each kind of problem; each sound plays at its own volume; the
+## Master bus ends in a limiter; and without a readable ability_sounds.tres nothing is
+## built and nothing fails.
 ## Owner: John (game/ui). Run from the repo folder with APPDATA pointed at a temp folder:
 ##   godot --headless --path . --script res://game/ui/tools/test_ability_sounds.gd
 ## Exits with code 1 when any case is wrong. Autoloads exist only at run time, so the
@@ -16,6 +19,7 @@ const HERO_STUB_SOURCE: String = "extends Node2D\nvar hero_data: Resource = null
 var _failures: int = 0
 
 
+## Prints one PASS or FAIL line and counts the failures.
 func _check(ok: bool, what: String) -> void:
 	if ok:
 		print("PASS ", what)
@@ -24,6 +28,7 @@ func _check(ok: bool, what: String) -> void:
 		_failures += 1
 
 
+## Runs every check once the autoloads exist, then quits with 1 on any failure.
 func _initialize() -> void:
 	await process_frame
 	var events: Node = root.get_node(^"/root/Events")
@@ -54,6 +59,13 @@ func _initialize() -> void:
 		heroes.add_child(hero)
 		hero.global_position = middle + Vector2(60.0 * i, 20.0)
 		hero_nodes.append(hero)
+
+	# #125 fix 2: the real file passes validate(), and validate() catches each kind of problem.
+	var problems: PackedStringArray = sound_set.validate()
+	_check(problems.is_empty(), "ability_sounds.tres passes validate()%s" % ("" if problems.is_empty() else ": " + "; ".join(problems)))
+	_check_validate_catches(sound_set)
+	# #125 fix 4: some sounds play above 0 dB, so the Master bus must end in a limiter.
+	_check(_master_ends_in_limiter(), "the Master bus ends in an enabled hard limiter, so loud sounds never crackle")
 
 	_check(hero_list.size() >= 4, "the roster has at least 4 heroes (got %d)" % hero_list.size())
 	_check(sounds._voices.size() == sound_set.max_voices and sound_set.max_voices >= hero_list.size(),
@@ -89,6 +101,20 @@ func _initialize() -> void:
 	_check(_playing(sounds) == 0, "headless run starts no sound")
 	_reset(sounds)
 
+	# #125 fix 4: each ability plays at its own volume (volume_db plus its extra), checked
+	# with the hero in the middle of the screen, where distance takes nothing off.
+	for i: int in hero_list.size():
+		_reset(sounds)
+		var spot: Vector2 = hero_nodes[i].global_position
+		hero_nodes[i].global_position = middle
+		events.ability_used.emit(FIRST_PEER + i, 8.0)
+		var voice: AudioStreamPlayer = _busy_voice(sounds)
+		var want_db: float = sound_set.volume_for(hero_list[i].ability)
+		_check(voice != null and is_equal_approx(voice.volume_db, want_db),
+			"%s's sound plays at its own volume (%.1f dB)" % [hero_list[i].display_name, want_db])
+		hero_nodes[i].global_position = spot
+	_reset(sounds)
+
 	# Quieter with distance, silent beyond the limit.
 	events.ability_used.emit(FIRST_PEER, 8.0)
 	var near_db: float = _busy_voice(sounds).volume_db
@@ -112,6 +138,17 @@ func _initialize() -> void:
 		events.ability_used.emit(FIRST_PEER, 8.0)
 	_check(_asked(sounds).size() == sound_set.max_voices, "with every voice busy one more sound is dropped")
 	_reset(sounds)
+
+	# #125 fix 3: without a readable ability_sounds.tres, AbilitySounds warns, builds no
+	# voices and listens to nothing, instead of failing in _ready().
+	var silent: Node = sounds_script.new()
+	silent.sound_set = null
+	root.add_child(silent)
+	await process_frame
+	events.ability_used.emit(FIRST_PEER, 8.0)
+	_check(silent._voices.is_empty() and not events.ability_used.is_connected(silent._on_ability_used),
+		"without ability_sounds.tres, AbilitySounds builds no voices and listens to nothing")
+	silent.queue_free()
 
 	current_scene = null
 	sounds.queue_free()
@@ -153,3 +190,51 @@ func _busy_voice(sounds: Node) -> AudioStreamPlayer:
 func _reset(sounds: Node) -> void:
 	for i: int in sounds._voice_ends_msec.size():
 		sounds._voice_ends_msec[i] = 0
+
+
+## validate() catches each kind of problem, each on its own copy of the real set. Every
+## copy gets new dictionaries, so the real set is never changed.
+func _check_validate_catches(real: Resource) -> void:
+	var broken: Resource = real.duplicate()
+	broken.volume_db = 12.0
+	_check(_mentions(broken.validate(), "volume_db is"), "validate() catches a volume_db out of its range")
+	broken = real.duplicate()
+	broken.max_voices = 0
+	_check(_mentions(broken.validate(), "max_voices is"), "validate() catches max_voices out of its range")
+	broken = real.duplicate()
+	var no_sounds: Dictionary[String, AudioStream] = {}
+	broken.sounds = no_sounds
+	_check(_mentions(broken.validate(), "sounds is empty"), "validate() catches an empty sounds list")
+	broken = real.duplicate()
+	var with_hole: Dictionary[String, AudioStream] = {}
+	for key: String in real.sounds:
+		with_hole[key] = real.sounds[key]
+	with_hole[with_hole.keys()[0]] = null
+	broken.sounds = with_hole
+	_check(_mentions(broken.validate(), "has no sound file"), "validate() catches a sound with no file")
+	broken = real.duplicate()
+	var stray: Dictionary[String, float] = {"nobody": 2.0}
+	broken.sound_volume_db = stray
+	_check(_mentions(broken.validate(), "names no sound"), "validate() catches an extra volume for a sound that is not there")
+	broken = real.duplicate()
+	var too_loud: Dictionary[String, float] = {str(real.sounds.keys()[0]): 30.0}
+	broken.sound_volume_db = too_loud
+	_check(_mentions(broken.validate(), "plays at"), "validate() catches a sound made louder than %.0f dB in all" % AbilitySoundSet.LOUDEST_DB)
+
+
+## True when the last effect on the Master bus is an enabled AudioEffectHardLimiter
+## (audio/default_bus_layout.tres).
+func _master_ends_in_limiter() -> bool:
+	var master: int = AudioServer.get_bus_index(&"Master")
+	var count: int = AudioServer.get_bus_effect_count(master)
+	if count == 0:
+		return false
+	return AudioServer.get_bus_effect(master, count - 1) is AudioEffectHardLimiter and AudioServer.is_bus_effect_enabled(master, count - 1)
+
+
+## True when one of the problems contains words.
+func _mentions(problems: PackedStringArray, words: String) -> bool:
+	for problem: String in problems:
+		if problem.contains(words):
+			return true
+	return false

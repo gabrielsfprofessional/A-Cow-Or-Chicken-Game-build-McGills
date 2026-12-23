@@ -14,3 +14,10 @@ sounds = Dictionary[String, AudioStream]({
 "jet_dash": ExtResource("4_5vt4s"),
 "shield_charge": ExtResource("2_age05")
 })
+volume_db = 0.0
+sound_volume_db = Dictionary[String, float]({
+"blink": 0.0,
+"heal_drone": 1.0,
+"jet_dash": 6.0,
+"shield_charge": 4.0
+})
