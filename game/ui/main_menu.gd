@@ -4,9 +4,12 @@ extends Control
 ## button is hidden in the scene until T20 wires it.
 ## Profile and "Playing as <name>" come from T11. With no profile yet, the profile
 ## screen opens first, except for servers and --join launches.
+## Credits opens the credits screen (part of T29). It is loaded only when clicked, so a
+## server or bot run loads none of it.
 
 const HERO_SELECT_SCENE: String = "res://game/ui/hero_select.tscn"
 const PROFILE_SCENE: String = "res://game/players/profile_screen.tscn"
+const CREDITS_SCENE: String = "res://game/ui/credits_screen.tscn"
 const UPDATE_TEXT: String = "Update the game from the Drive folder"
 
 ## How this window was started. Fields, so a test can stand in for a launch.
@@ -89,6 +92,11 @@ func _on_profile_pressed() -> void:
 
 func _on_settings_pressed() -> void:
 	get_tree().change_scene_to_file("res://game/ui/settings_screen.tscn")
+
+
+## Opens the credits screen (part of T29), loading it only now.
+func _on_credits_pressed() -> void:
+	get_tree().change_scene_to_file(CREDITS_SCENE)
 
 
 func _on_quit_pressed() -> void:

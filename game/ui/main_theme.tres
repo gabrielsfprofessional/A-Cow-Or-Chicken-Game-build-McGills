@@ -121,5 +121,7 @@ HeroCard/styles/hover = SubResource("card_hover")
 HeroCard/styles/hover_pressed = SubResource("card_picked")
 HeroCard/styles/normal = SubResource("card_normal")
 HeroCard/styles/pressed = SubResource("card_picked")
+FinePrint/base_type = &"RichTextLabel"
+FinePrint/font_sizes/normal_font_size = 22
 SubHeadingLabel/base_type = &"Label"
 SubHeadingLabel/font_sizes/font_size = 48

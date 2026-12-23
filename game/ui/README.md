@@ -24,6 +24,34 @@ Only the owner's cards change this folder. See CLAUDE.md, "Folders and owners".
 - Test: `game/ui/tools/test_main_menu.gd` (smoke runs it; by hand, point `APPDATA` at a
   temp folder).
 
+## Credits screen (part of card T29)
+
+Credits on the main menu (between Settings and Quit) opens `credits_screen.tscn`, one page
+that scrolls:
+
+- **Made by**: first names and roles, copied from `docs/team/*.md`.
+- **Art and sound**: every row of `CREDITS.md` (asset, author, license, link).
+- **Godot Engine**: Godot's license text, the copyright notices of the parts inside the
+  engine and their license texts, read from the engine when the screen opens
+  (`Engine.get_license_text()`, `get_copyright_info()`, `get_license_info()`), the same
+  source `tools/write_licenses.gd` uses for LICENSES.txt, so it always matches the build.
+- `CREDITS.md` and `docs/` are not inside the exported game, so the first two parts come
+  from `game/ui/data/credits.tres` (`CreditsData`, set on the screen's `credits`). When a
+  CREDITS.md row or a team card changes, change that file too: the test fails until they
+  match.
+- Godot's long texts are laid out in the background (`RichTextLabel.threaded`) and its
+  19 third-party licenses join the page one per frame, so the screen opens at once
+  (`is_built()` says when all are on). Their text style is the theme's `FinePrint`
+  (22 px); the rest uses the theme's sizes, and nothing on the screen sets a size of
+  its own.
+- Back or Esc returns to the main menu; Back has the focus, so Enter works too. The mouse
+  wheel, the arrow keys, Page Up/Down and Home/End scroll. How far an arrow and a page go
+  is `arrow_step_pages` and `page_step_pages` on the screen.
+- The menu loads the screen only when Credits is clicked, so a server or bot run loads
+  none of it.
+- Test: `game/ui/tools/test_credits.gd` (smoke runs it; by hand, point `APPDATA` at a
+  temp folder).
+
 ## Hero select (card T16)
 
 Play on the main menu opens `hero_select.tscn`, then the Join screen, which calls
